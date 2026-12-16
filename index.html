@@ -1,0 +1,352 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#07111f">
+<title>TIMBER LIVE 3D</title>
+
+<style>
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: #07111f;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+
+header {
+  padding: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #23364b;
+}
+
+.logo {
+  color: #55baff;
+  font-size: 21px;
+  font-weight: bold;
+}
+
+.status {
+  color: #55d99b;
+  font-size: 12px;
+}
+
+main {
+  max-width: 950px;
+  margin: auto;
+  padding: 22px;
+}
+
+h1 {
+  font-size: 30px;
+  margin: 18px 0 10px;
+}
+
+.description {
+  color: #a8b8ca;
+  line-height: 1.6;
+  margin-bottom: 24px;
+}
+
+.panel {
+  background: #101e30;
+  border: 1px solid #263c54;
+  border-radius: 16px;
+  padding: 18px;
+  margin-bottom: 18px;
+}
+
+.panel h2 {
+  font-size: 17px;
+  margin-bottom: 15px;
+}
+
+.preview {
+  background: #050b14;
+  min-height: 240px;
+  border-radius: 12px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.preview video {
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  object-fit: cover;
+  display: none;
+}
+
+.avatar {
+  text-align: center;
+  padding: 25px;
+}
+
+.avatar-face {
+  width: 95px;
+  height: 110px;
+  border-radius: 48% 48% 43% 43%;
+  background: linear-gradient(140deg,#b9c9d9,#526b85);
+  margin: auto auto 14px;
+  position: relative;
+}
+
+.avatar-face:before {
+  content: "";
+  position: absolute;
+  width: 65px;
+  height: 22px;
+  background: #101e30;
+  border-radius: 50%;
+  left: 15px;
+  top: 35px;
+}
+
+.avatar-face:after {
+  content: "";
+  position: absolute;
+  width: 24px;
+  height: 5px;
+  background: #07111f;
+  border-radius: 10px;
+  left: 35px;
+  top: 70px;
+}
+
+.avatar p {
+  color: #9eb6d0;
+  font-size: 13px;
+}
+
+button, select {
+  border: 1px solid #35536f;
+  border-radius: 9px;
+  padding: 13px;
+  background: #172b42;
+  color: white;
+  font-size: 14px;
+  width: 100%;
+  margin-top: 10px;
+}
+
+button.primary {
+  background: #087ed1;
+  border-color: #087ed1;
+  font-weight: bold;
+}
+
+button:active {
+  opacity: .7;
+}
+
+button:disabled {
+  opacity: .5;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.small {
+  color: #94a9bd;
+  font-size: 12px;
+  line-height: 1.6;
+  margin-top: 12px;
+}
+
+footer {
+  text-align: center;
+  padding: 30px;
+  color: #70869c;
+  font-size: 12px;
+}
+
+#message {
+  color: #59d9a1;
+  font-size: 13px;
+  margin-top: 12px;
+}
+
+@media(max-width:500px) {
+  main { padding: 15px; }
+  h1 { font-size: 25px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">TIMBER LIVE 3D</div>
+  <div class="status">● ONLINE</div>
+</header>
+
+<main>
+
+<h1>Your identity. Your avatar.</h1>
+
+<p class="description">
+Welcome to TIMBER LIVE 3D.
+Experience a new way of video calling
+using animated digital characters.
+</p>
+
+<section class="panel">
+<h2>Live Preview</h2>
+
+<div class="preview">
+
+  <video id="camera" autoplay muted playsinline></video>
+
+  <div class="avatar" id="avatar">
+    <div class="avatar-face"></div>
+    <strong id="avatarName">Executive Avatar</strong>
+    <p>3D avatar preview</p>
+  </div>
+
+</div>
+
+<button class="primary" id="cameraBtn"
+onclick="toggleCamera()">
+Enable Camera
+</button>
+
+<p class="small">
+Camera preview is private to this device in this first version.
+It does not yet animate the avatar.
+</p>
+</section>
+
+<section class="panel">
+<h2>Choose Your Character</h2>
+
+<select id="character" onchange="changeCharacter()">
+<option value="Executive Avatar">Executive Avatar</option>
+<option value="Business Presenter">Business Presenter</option>
+<option value="Futuristic Avatar">Futuristic Avatar</option>
+<option value="Custom Avatar">Custom Avatar</option>
+</select>
+
+<button onclick="selectCharacter()">
+Select Character
+</button>
+</section>
+
+<section class="panel">
+<h2>Calling Centre</h2>
+
+<div class="grid">
+<button onclick="demoCall()">
+Start Test Call
+</button>
+
+<button onclick="endCall()">
+End Call
+</button>
+</div>
+
+<p id="message">Ready to connect.</p>
+
+<p class="small">
+Video calls between different users will be added
+in the next development stage.
+</p>
+</section>
+
+<section class="panel">
+<h2>Platform Features</h2>
+
+<p class="description">
+✓ Digital character selection<br>
+✓ Camera preview<br>
+✓ Live calling interface<br>
+✓ Future face tracking<br>
+✓ Future body motion tracking<br>
+✓ Future WhatsApp integration
+</p>
+</section>
+
+<footer>
+TIMBER LIVE 3D © 2026<br>
+Built for the future of digital communication.
+</footer>
+
+</main>
+
+<script>
+let stream = null;
+let calling = false;
+
+async function toggleCamera() {
+  const video = document.getElementById("camera");
+  const avatar = document.getElementById("avatar");
+  const btn = document.getElementById("cameraBtn");
+
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop());
+    stream = null;
+    video.srcObject = null;
+    video.style.display = "none";
+    avatar.style.display = "block";
+    btn.textContent = "Enable Camera";
+    return;
+  }
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: true,
+      audio: false
+    });
+
+    video.srcObject = stream;
+    video.style.display = "block";
+    avatar.style.display = "none";
+    btn.textContent = "Turn Camera Off";
+
+  } catch (error) {
+    alert("Camera unavailable. Allow camera permission and try again.");
+  }
+}
+
+function changeCharacter() {
+  const selected = document.getElementById("character").value;
+  document.getElementById("avatarName").textContent = selected;
+}
+
+function selectCharacter() {
+  changeCharacter();
+  document.getElementById("message").textContent =
+    "Character selected successfully.";
+}
+
+function demoCall() {
+  if (calling) return;
+
+  calling = true;
+  document.getElementById("message").textContent =
+    "Test mode: calling interface started. No remote user is connected.";
+}
+
+function endCall() {
+  calling = false;
+  document.getElementById("message").textContent =
+    "Test call ended. Ready to connect.";
+}
+</script>
+
+</body>
+  </html>
+  
