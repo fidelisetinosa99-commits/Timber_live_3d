@@ -1,0 +1,357 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TIMBER LIVE 3D</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#07111f;color:white;
+ font-family:Arial,sans-serif;text-align:center;
+}
+header{padding:15px;background:#10243a}
+h2{margin:0;color:#55b9ff}
+#viewer{
+ width:100%;height:48vh;min-height:300px;
+ position:relative;background:#101c2c;
+}
+#viewer canvas{width:100%;height:100%;display:block}
+#cameraBox{
+ position:fixed;right:12px;top:85px;
+ width:125px;height:165px;z-index:5;
+ background:#000;border:2px solid #55b9ff;
+ border-radius:12px;overflow:hidden;
+}
+#camera{
+ width:100%;height:100%;object-fit:cover;
+ transform:scaleX(-1);
+}
+#cameraLabel{
+ position:absolute;bottom:0;left:0;right:0;
+ background:#000a;font-size:11px;padding:5px;
+}
+button{
+ background:#087ed0;color:white;border:0;
+ padding:13px 17px;border-radius:9px;
+ margin:6px;font-weight:bold;font-size:14px;
+}
+button:disabled{opacity:.5}
+#status{
+ padding:12px;margin:10px;
+ background:#10243a;border-radius:10px;
+ font-size:13px;line-height:1.7;
+}
+#message{color:#8bd3ff}
+</style>
+
+<script type="importmap">
+{
+ "imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+ }
+}
+</script>
+</head>
+
+<body>
+
+<header>
+ <h2>TIMBER LIVE 3D</h2>
+ <p>Live Avatar Movement</p>
+</header>
+
+<div id="viewer"></div>
+
+<div id="cameraBox">
+ <video id="camera" autoplay muted playsinline></video>
+ <div id="cameraLabel">FRONT CAMERA</div>
+</div>
+
+<div id="status">
+ <div id="modelStatus">Loading Elon Musk model...</div>
+ <div id="cameraStatus">Camera: OFF</div>
+ <div id="faceStatus">Face: Not detected</div>
+ <div id="bodyStatus">Body: Not detected</div>
+ <div id="message">Ready</div>
+</div>
+
+<button id="startButton">START CAMERA & TRACKING</button>
+<button id="stopButton">STOP CAMERA</button>
+
+<script type="module">
+import * as THREE from "three";
+import {GLTFLoader} from
+ "three/addons/loaders/GLTFLoader.js";
+import {OrbitControls} from
+ "three/addons/controls/OrbitControls.js";
+
+const viewer=document.getElementById("viewer");
+const video=document.getElementById("camera");
+
+const modelStatus=document.getElementById("modelStatus");
+const cameraStatus=document.getElementById("cameraStatus");
+const faceStatus=document.getElementById("faceStatus");
+const bodyStatus=document.getElementById("bodyStatus");
+const message=document.getElementById("message");
+const startButton=document.getElementById("startButton");
+const stopButton=document.getElementById("stopButton");
+
+let scene,camera,renderer,controls;
+let character=null,headBone=null,mixer=null;
+let stream=null,faceTracker=null,poseTracker=null;
+let tracking=false,lastVideoTime=-1;
+let baseHeadRotation=null;
+
+scene=new THREE.Scene();
+scene.background=new THREE.Color(0x101c2c);
+
+camera=new THREE.PerspectiveCamera(
+ 45,viewer.clientWidth/viewer.clientHeight,0.1,1000
+);
+camera.position.set(0,1.5,4);
+
+renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(viewer.clientWidth,viewer.clientHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+viewer.appendChild(renderer.domElement);
+
+controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,1,0);
+controls.update();
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x334455,2));
+
+const light=new THREE.DirectionalLight(0xffffff,2);
+light.position.set(3,5,5);
+scene.add(light);
+
+const floor=new THREE.Mesh(
+ new THREE.PlaneGeometry(20,20),
+ new THREE.MeshStandardMaterial({color:0x17283b})
+);
+floor.rotation.x=-Math.PI/2;
+floor.position.y=-0.05;
+scene.add(floor);
+
+const loader=new GLTFLoader();
+
+loader.load(
+ "./elon_musk.glb",
+ function(gltf){
+  character=gltf.scene;
+  scene.add(character);
+
+  const box=new THREE.Box3().setFromObject(character);
+  const size=box.getSize(new THREE.Vector3());
+  const center=box.getCenter(new THREE.Vector3());
+
+  character.position.x-=center.x;
+  character.position.y-=box.min.y;
+  character.position.z-=center.z;
+
+  const maxDimension=Math.max(size.x,size.y,size.z);
+  if(maxDimension>0){
+   const scale=2.2/maxDimension;
+   character.scale.setScalar(scale);
+  }
+
+  character.traverse(function(object){
+   if(object.isBone && !headBone){
+    if(object.name.toLowerCase().includes("head")){
+     headBone=object;
+     baseHeadRotation=object.rotation.clone();
+    }
+   }
+  });
+
+  if(gltf.animations && gltf.animations.length>0){
+   mixer=new THREE.AnimationMixer(character);
+   mixer.clipAction(gltf.animations[0]).play();
+   modelStatus.textContent="Elon model loaded. Animation available.";
+  }else{
+   modelStatus.textContent="Elon model loaded. No built-in animation; camera tracking can still work.";
+  }
+
+  message.textContent=headBone?
+   "Head bone found. Ready for tracking.":
+   "Model loaded. No head bone detected; movement may be limited.";
+ },
+ undefined,
+ function(error){
+  console.error(error);
+  modelStatus.textContent="Model failed to load. Check elon_musk.glb filename and location.";
+ }
+);
+
+async function setupTracking(){
+ const vision=await import(
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm"
+ );
+
+ const files=await vision.FilesetResolver.forVisionTasks(
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+ );
+
+ faceTracker=await vision.FaceLandmarker.createFromOptions(files,{
+  baseOptions:{
+   modelAssetPath:
+   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+   delegate:"CPU"
+  },
+  runningMode:"VIDEO",
+  numFaces:1,
+  outputFaceBlendshapes:true
+ });
+
+ poseTracker=await vision.PoseLandmarker.createFromOptions(files,{
+  baseOptions:{
+   modelAssetPath:
+   "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+   delegate:"CPU"
+  },
+  runningMode:"VIDEO",
+  numPoses:1
+ });
+}
+
+startButton.onclick=async function(){
+ try{
+  startButton.disabled=true;
+  message.textContent="Requesting camera permission...";
+
+  if(!navigator.mediaDevices ||
+     !navigator.mediaDevices.getUserMedia){
+   throw new Error("Camera needs an HTTPS website. Open your GitHub Pages link.");
+  }
+
+  stream=await navigator.mediaDevices.getUserMedia({
+   audio:false,
+   video:{
+    facingMode:"user",
+    width:{ideal:640},
+    height:{ideal:480}
+   }
+  });
+
+  video.srcObject=stream;
+  await video.play();
+
+  cameraStatus.textContent="Camera: ON";
+  message.textContent="Loading face and body tracking...";
+
+  await setupTracking();
+
+  tracking=true;
+  message.textContent="Tracking started. Look at your camera.";
+  trackFrame();
+
+ }catch(error){
+  console.error(error);
+  if(stream){
+   stream.getTracks().forEach(track=>track.stop());
+   stream=null;
+  }
+  video.srcObject=null;
+  cameraStatus.textContent="Camera: OFF";
+  message.textContent="Error: "+error.message;
+  startButton.disabled=false;
+ }
+};
+
+function trackFrame(){
+ if(!tracking)return;
+
+ requestAnimationFrame(trackFrame);
+
+ if(video.readyState<2 || !faceTracker || !poseTracker)return;
+ if(video.currentTime===lastVideoTime)return;
+
+ lastVideoTime=video.currentTime;
+ const now=performance.now();
+
+ try{
+  const face=faceTracker.detectForVideo(video,now);
+  const pose=poseTracker.detectForVideo(video,now);
+
+  if(face.faceLandmarks && face.faceLandmarks.length>0){
+   faceStatus.textContent="Face: DETECTED";
+
+   const points=face.faceLandmarks[0];
+   const nose=points[1];
+   const leftEye=points[33];
+   const rightEye=points[263];
+
+   if(headBone && baseHeadRotation){
+    const eyeCenter=(leftEye.x+rightEye.x)/2;
+    const yaw=(nose.x-eyeCenter)*3;
+    const pitch=(nose.y-(leftEye.y+rightEye.y)/2)*2;
+
+    headBone.rotation.y=THREE.MathUtils.lerp(
+     headBone.rotation.y,
+     baseHeadRotation.y-yaw,
+     0.15
+    );
+
+    headBone.rotation.x=THREE.MathUtils.lerp(
+     headBone.rotation.x,
+     baseHeadRotation.x+pitch,
+     0.15
+    );
+   }
+  }else{
+   faceStatus.textContent="Face: Not detected";
+  }
+
+  if(pose.landmarks && pose.landmarks.length>0){
+   bodyStatus.textContent="Body: DETECTED";
+  }else{
+   bodyStatus.textContent="Body: Not detected";
+  }
+
+ }catch(error){
+  console.error("Tracking error:",error);
+  message.textContent="Tracking error: "+error.message;
+ }
+}
+
+stopButton.onclick=function(){
+ tracking=false;
+
+ if(stream){
+  stream.getTracks().forEach(track=>track.stop());
+  stream=null;
+ }
+
+ video.srcObject=null;
+ cameraStatus.textContent="Camera: OFF";
+ faceStatus.textContent="Face: Not detected";
+ bodyStatus.textContent="Body: Not detected";
+ message.textContent="Camera stopped.";
+ startButton.disabled=false;
+
+ if(headBone && baseHeadRotation){
+  headBone.rotation.copy(baseHeadRotation);
+ }
+};
+
+function animate(){
+ requestAnimationFrame(animate);
+ if(mixer)mixer.update(0.016);
+ controls.update();
+ renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener("resize",()=>{
+ camera.aspect=viewer.clientWidth/viewer.clientHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(viewer.clientWidth,viewer.clientHeight);
+});
+</script>
+
+</body>
+</html>
