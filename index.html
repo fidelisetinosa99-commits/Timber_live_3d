@@ -1,0 +1,326 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#07111f">
+<title>TIMBER LIVE 3D</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#07111f;color:white;
+ font-family:Arial,sans-serif
+}
+header{
+ padding:18px;display:flex;justify-content:space-between;
+ border-bottom:1px solid #29415b
+}
+.logo{font-size:20px;font-weight:bold;color:#55baff}
+.online{color:#55d99b;font-size:12px}
+main{max-width:900px;margin:auto;padding:18px}
+h1{font-size:27px}
+.muted{color:#9aafc5;line-height:1.6}
+.panel{
+ background:#101e30;border:1px solid #29415b;
+ border-radius:15px;padding:16px;margin:18px 0
+}
+#viewer{
+ width:100%;height:430px;background:#050b14;
+ border-radius:12px;overflow:hidden;position:relative
+}
+#viewer canvas{display:block;width:100%;height:100%}
+#status{
+ position:absolute;left:12px;top:12px;
+ background:#101e30;padding:9px;border-radius:8px;
+ font-size:12px;color:#55d99b;z-index:2
+}
+button,select{
+ width:100%;padding:13px;margin-top:10px;
+ background:#172d45;color:white;border:1px solid #35536f;
+ border-radius:9px;font-size:14px
+}
+button.primary{background:#087ed1;border:0}
+button:disabled{opacity:.5}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.small{font-size:12px;color:#94a9bd;line-height:1.6}
+footer{text-align:center;padding:25px;color:#71879e}
+</style>
+</head>
+
+<body>
+<header>
+ <div class="logo">TIMBER LIVE 3D</div>
+ <div class="online">● ONLINE</div>
+</header>
+
+<main>
+ <h1>Your 3D Digital Human</h1>
+ <p class="muted">
+ Welcome to TIMBER LIVE 3D.
+ Your real 3D character is now the centre of the experience.
+ </p>
+
+ <section class="panel">
+  <h3>3D Character Studio</h3>
+  <div id="viewer">
+   <div id="status">Loading character...</div>
+  </div>
+  <p class="small">
+   Drag to rotate. Pinch or scroll to zoom.
+  </p>
+  <div class="grid">
+   <button class="primary" onclick="toggleRotation()">
+    Rotate Character
+   </button>
+   <button onclick="resetView()">Reset View</button>
+  </div>
+ </section>
+
+ <section class="panel">
+  <h3>Character Animations</h3>
+  <select id="animations" disabled>
+   <option>No animations loaded</option>
+  </select>
+  <button class="primary" id="playBtn" disabled onclick="playAnimation()">
+   Play Animation
+  </button>
+  <button id="stopBtn" disabled onclick="stopAnimation()">
+   Stop Animation
+  </button>
+  <p id="animationStatus" class="small">
+   Waiting for character...
+  </p>
+ </section>
+
+ <section class="panel">
+  <h3>Movement Tracking</h3>
+  <p class="muted">
+   Next stage: connect your phone camera to the character
+   so it can copy your head, face and body movements.
+  </p>
+  <button disabled>Face Tracking - Coming Next</button>
+  <button disabled>Body Tracking - Coming Next</button>
+ </section>
+
+ <section class="panel">
+  <h3>Calling Centre</h3>
+  <p class="muted">
+   Live calls will be connected after the 3D character system.
+  </p>
+  <button disabled>Start Live Call - Coming Next</button>
+ </section>
+</main>
+
+<footer>TIMBER LIVE 3D © 2026</footer>
+
+<script type="importmap">
+{
+ "imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+ }
+}
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+
+const viewer=document.getElementById("viewer");
+const status=document.getElementById("status");
+const animationSelect=document.getElementById("animations");
+const playBtn=document.getElementById("playBtn");
+const stopBtn=document.getElementById("stopBtn");
+const animationStatus=document.getElementById("animationStatus");
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x050b14);
+
+const camera=new THREE.PerspectiveCamera(
+ 35,viewer.clientWidth/viewer.clientHeight,0.1,100
+);
+camera.position.set(0,1.2,4.5);
+
+const renderer=new THREE.WebGLRenderer({
+ antialias:true,powerPreference:"low-power"
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));
+renderer.setSize(viewer.clientWidth,viewer.clientHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+viewer.appendChild(renderer.domElement);
+
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;
+controls.target.set(0,1,0);
+controls.minDistance=1;
+controls.maxDistance=8;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x34445a,2));
+
+const keyLight=new THREE.DirectionalLight(0xffffff,2.5);
+keyLight.position.set(3,5,4);
+scene.add(keyLight);
+
+const fillLight=new THREE.DirectionalLight(0x66aaff,1.2);
+fillLight.position.set(-4,2,-3);
+scene.add(fillLight);
+
+const floor=new THREE.Mesh(
+ new THREE.CircleGeometry(3,64),
+ new THREE.MeshStandardMaterial({
+  color:0x14283d,roughness:0.9
+ })
+);
+floor.rotation.x=-Math.PI/2;
+floor.position.y=-0.02;
+scene.add(floor);
+
+let character=null;
+let mixer=null;
+let clips=[];
+let spinning=false;
+let activeAction=null;
+
+const clock=new THREE.Clock();
+
+function setStatus(message,color="#55d99b"){
+ status.textContent=message;
+ status.style.color=color;
+}
+
+const loader=new GLTFLoader();
+
+loader.load(
+ "./avatar.glb",
+
+ function(gltf){
+  character=gltf.scene;
+
+  const box=new THREE.Box3().setFromObject(character);
+  const size=box.getSize(new THREE.Vector3());
+  const center=box.getCenter(new THREE.Vector3());
+
+  if(size.y<=0){
+   setStatus("Model has invalid dimensions.","#ff7777");
+   return;
+  }
+
+  const scale=2.2/size.y;
+  character.scale.setScalar(scale);
+  character.position.set(
+   -center.x*scale,
+   -box.min.y*scale,
+   -center.z*scale
+  );
+
+  scene.add(character);
+
+  mixer=new THREE.AnimationMixer(character);
+  clips=gltf.animations || [];
+
+  animationSelect.innerHTML="";
+
+  if(clips.length>0){
+   clips.forEach((clip,index)=>{
+    const option=document.createElement("option");
+    option.value=index;
+    option.textContent=clip.name || "Animation "+(index+1);
+    animationSelect.appendChild(option);
+   });
+
+   animationSelect.disabled=false;
+   playBtn.disabled=false;
+   stopBtn.disabled=false;
+   animationStatus.textContent=
+    clips.length+" animation(s) found in your character.";
+  }else{
+   animationSelect.innerHTML=
+    "<option>No animation inside this GLB</option>";
+   animationStatus.textContent=
+    "Model loaded, but no animation clips were found.";
+  }
+
+  controls.target.set(0,1,0);
+  controls.update();
+  setStatus("3D CHARACTER LOADED");
+ },
+
+ undefined,
+
+ function(error){
+  console.error(error);
+  setStatus(
+   "Could not load avatar.glb. Check your filename and upload.",
+   "#ff7777"
+  );
+ }
+);
+
+window.playAnimation=function(){
+ if(!mixer || clips.length===0)return;
+
+ const index=Number(animationSelect.value);
+ const clip=clips[index];
+
+ if(!clip)return;
+
+ if(activeAction)activeAction.fadeOut(0.2);
+
+ activeAction=mixer.clipAction(clip);
+ activeAction.reset();
+ activeAction.fadeIn(0.2);
+ activeAction.play();
+
+ animationStatus.textContent="Playing: "+clip.name;
+};
+
+window.stopAnimation=function(){
+ if(activeAction){
+  activeAction.stop();
+  activeAction=null;
+ }
+ animationStatus.textContent="Animation stopped.";
+};
+
+window.toggleRotation=function(){
+ spinning=!spinning;
+};
+
+window.resetView=function(){
+ camera.position.set(0,1.2,4.5);
+ controls.target.set(0,1,0);
+ controls.update();
+ spinning=false;
+};
+
+function resize(){
+ const width=viewer.clientWidth;
+ const height=viewer.clientHeight;
+ camera.aspect=width/height;
+ camera.updateProjectionMatrix();
+ renderer.setSize(width,height);
+}
+
+window.addEventListener("resize",resize);
+
+function animate(){
+ requestAnimationFrame(animate);
+ const delta=Math.min(clock.getDelta(),0.05);
+
+ if(mixer)mixer.update(delta);
+
+ if(character && spinning){
+  character.rotation.y+=delta*0.5;
+ }
+
+ controls.update();
+ renderer.render(scene,camera);
+}
+
+animate();
+</script>
+</body>
+</html>
